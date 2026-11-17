@@ -14,7 +14,6 @@ import dev.jcasaslopez.user.dto.UserResponseDto;
 import dev.jcasaslopez.user.entity.User;
 import dev.jcasaslopez.user.enums.AccountStatus;
 import dev.jcasaslopez.user.enums.RoleName;
-import dev.jcasaslopez.user.mapper.UserMapper;
 
 public class UserMapperTest {
 

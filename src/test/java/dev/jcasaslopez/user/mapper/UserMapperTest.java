@@ -37,7 +37,7 @@ public class UserMapperTest {
 				() -> assertEquals("john@example.com", user.getEmail()),
 				() -> assertEquals(LocalDate.of(1990, 5, 20), user.getDateOfBirth()),
 				() -> assertEquals(RoleName.ROLE_USER, user.getRole()),
-				() -> assertEquals(AccountStatus.ACTIVE, user.getAccountStatus())
+				() -> assertEquals(AccountStatus.PENDING_CONFIRMATION, user.getAccountStatus())
 				);
 	}
 
@@ -58,7 +58,7 @@ public class UserMapperTest {
 				() -> assertEquals("john@example.com", dto.email()),
 				() -> assertEquals(LocalDate.of(1990, 5, 20), dto.dateOfBirth()),
 				() -> assertEquals(RoleName.ROLE_USER, dto.role()),
-				() -> assertEquals(AccountStatus.ACTIVE, dto.accountStatus())
+				() -> assertEquals(AccountStatus.PENDING_CONFIRMATION, dto.accountStatus())
 				);
 	}
 }

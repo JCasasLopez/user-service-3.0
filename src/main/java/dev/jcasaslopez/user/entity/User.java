@@ -1,6 +1,8 @@
 package dev.jcasaslopez.user.entity;
 
+import java.time.Duration;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 
 import dev.jcasaslopez.user.enums.AccountStatus;
 import dev.jcasaslopez.user.enums.RoleName;
@@ -35,14 +37,19 @@ public class User {
 
 	@Column(nullable = false, updatable = false)
 	private LocalDate dateOfBirth;
-	
+
 	@Column(nullable = false)
 	@Enumerated(EnumType.STRING)
 	private RoleName role;
-	
+
 	@Column(nullable = false)
 	@Enumerated(EnumType.STRING)
 	private AccountStatus accountStatus;
+
+	@Column(nullable = false)
+	private int failedLoginAttempts;
+
+	private LocalDateTime lockedUntil;
 
 	public User(String username, String password, String fullName, String email, LocalDate dateOfBirth) {
 		this.username = username;
@@ -50,11 +57,13 @@ public class User {
 		this.fullName = fullName;
 		this.email = email;
 		this.dateOfBirth = dateOfBirth;
-		
-		// New accounts get a regular user role and an active status by default.
+
+		// New accounts get a regular user role and stay pending until the email address is confirmed.
 		// Role upgrades and status changes (blocked, suspended) are done through the setters.
 		this.role = RoleName.ROLE_USER;
-		this.accountStatus = AccountStatus.ACTIVE;
+		this.accountStatus = AccountStatus.PENDING_CONFIRMATION;
+		this.failedLoginAttempts = 0;
+		this.lockedUntil = null;
 	}
 
 	public User() {
@@ -92,6 +101,14 @@ public class User {
 		return accountStatus;
 	}
 
+	public int getFailedLoginAttempts() {
+		return failedLoginAttempts;
+	}
+
+	public LocalDateTime getLockedUntil() {
+		return lockedUntil;
+	}
+
 	public void setPassword(String password) {
 		this.password = password;
 	}
@@ -103,5 +120,38 @@ public class User {
 	public void setAccountStatus(AccountStatus accountStatus) {
 		this.accountStatus = accountStatus;
 	}
-	
+
+	// Returns true only when this failed attempt causes the account to be locked.
+	public boolean registerFailedLogin(int maxAttempts, Duration lockDuration, LocalDateTime now) {
+		if (isLocked(now)) {
+			return false;
+		}
+		// A previous lock has already expired: start counting from scratch.
+		if (lockedUntil != null) {
+			resetFailedLoginAttempts();
+		}
+		failedLoginAttempts++;
+		if (failedLoginAttempts >= maxAttempts) {
+			lockedUntil = now.plus(lockDuration);
+			return true;
+		}
+		return false;
+	}
+
+	public boolean isLocked(LocalDateTime now) {
+		return lockedUntil != null && now.isBefore(lockedUntil);
+	}
+
+	public void resetFailedLoginAttempts() {
+		failedLoginAttempts = 0;
+		lockedUntil = null;
+	}
+
+	public void confirm() {
+		if (accountStatus != AccountStatus.PENDING_CONFIRMATION) {
+			throw new IllegalStateException("Only accounts pending confirmation can be confirmed");
+		}
+		accountStatus = AccountStatus.ACTIVE;
+	}
+
 }

@@ -9,11 +9,11 @@ import java.time.LocalDate;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import dev.jcasaslopez.classroom.shared.enums.RoleName;
 import dev.jcasaslopez.user.dto.UserRequestDto;
 import dev.jcasaslopez.user.dto.UserResponseDto;
 import dev.jcasaslopez.user.entity.User;
 import dev.jcasaslopez.user.enums.AccountStatus;
-import dev.jcasaslopez.user.enums.RoleName;
 
 public class UserMapperTest {
 

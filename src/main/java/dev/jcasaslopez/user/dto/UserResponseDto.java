@@ -2,8 +2,8 @@ package dev.jcasaslopez.user.dto;
 
 import java.time.LocalDate;
 
+import dev.jcasaslopez.classroom.shared.enums.RoleName;
 import dev.jcasaslopez.user.enums.AccountStatus;
-import dev.jcasaslopez.user.enums.RoleName;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 @Schema(name = "UserResponseDto", description = "User data returned to the client")

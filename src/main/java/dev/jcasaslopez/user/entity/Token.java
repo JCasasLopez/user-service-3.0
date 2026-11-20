@@ -17,6 +17,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 
 @Entity
 @Table(name = "tokens")
@@ -42,6 +43,9 @@ public class Token {
 	private LocalDateTime expiresAt;
 
 	private LocalDateTime usedAt;
+	
+	@Version
+	private Long version;
 
 	public Token(String tokenHash, User user, TokenPurpose purpose, LocalDateTime expiresAt) {
 		this.tokenHash = tokenHash;

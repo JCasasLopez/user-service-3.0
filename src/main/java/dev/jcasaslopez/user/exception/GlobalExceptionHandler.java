@@ -4,6 +4,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 
@@ -14,7 +15,7 @@ public class GlobalExceptionHandler {
 
 	private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
-    @ExceptionHandler({InvalidTokenException.class})
+    @ExceptionHandler({InvalidTokenException.class, ObjectOptimisticLockingFailureException.class})
     public ResponseEntity<StandardResponse<Void>> handleInvalidToken(RuntimeException ex) {
         log.warn("Token rejected: {}", ex.getClass().getSimpleName());
         return error(HttpStatus.BAD_REQUEST, "Invalid or expired token");

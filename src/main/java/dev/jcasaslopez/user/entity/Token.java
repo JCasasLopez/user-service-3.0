@@ -54,7 +54,7 @@ public class Token {
 		this.expiresAt = expiresAt;
 	}
 
-	public Token() {
+	protected Token() {
 	}
 	
 	public User getUser() {

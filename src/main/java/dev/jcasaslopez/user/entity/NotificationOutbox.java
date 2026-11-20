@@ -36,7 +36,7 @@ public class NotificationOutbox {
 		this.timestamp = LocalDateTime.now();
 	}
 
-	public NotificationOutbox() {
+	protected NotificationOutbox() {
 	}
 
 	public Long getIdNotification() {

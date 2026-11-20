@@ -66,7 +66,7 @@ public class User {
 		this.lockedUntil = null;
 	}
 
-	public User() {
+	protected User() {
 	}
 
 	public Integer getIdUser() {

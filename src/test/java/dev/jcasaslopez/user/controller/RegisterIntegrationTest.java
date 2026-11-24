@@ -1,8 +1,10 @@
 package dev.jcasaslopez.user.controller;
 
+import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Duration;
@@ -22,8 +24,6 @@ import org.springframework.http.MediaType;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.client.RestTestClient;
 
-import static org.awaitility.Awaitility.await;
-
 import dev.jcasaslopez.classroom.shared.enums.NotificationType;
 import dev.jcasaslopez.classroom.shared.enums.TokenPurpose;
 import dev.jcasaslopez.classroom.shared.event.NotificationEvent;
@@ -35,8 +35,14 @@ import dev.jcasaslopez.user.enums.AccountStatus;
 import dev.jcasaslopez.user.util.KafkaTestHelper;
 import dev.jcasaslopez.user.utilities.Endpoints;
 
-public class RegisterEndpointIntegrationTest extends BaseIntegrationTest {
+public class RegisterIntegrationTest extends BaseIntegrationTest {
+	
+	@Autowired private PasswordEncoder passwordEncoder;
 
+	@Value("${frontend.url}") private String frontEndUrl;
+	@Value("${kafka.topic.name.notifications}") private String topicName;
+	private KafkaConsumer<String, NotificationEvent> consumer;
+	private static final Pattern TOKEN_PATTERN = Pattern.compile("token=([A-Za-z0-9_-]+)");
 	private static final UserRequestDto USER = new UserRequestDto(
 			"joe.doe",
 			"D0eP@ssw0rd123",
@@ -44,13 +50,6 @@ public class RegisterEndpointIntegrationTest extends BaseIntegrationTest {
 			"joe.doe@example.com",
 			LocalDate.of(1990, 1, 1)
 	);
-
-	@Autowired private PasswordEncoder passwordEncoder;
-	@Value("${frontend.url}") private String frontEndUrl;
-	@Value("${kafka.topic.name.notifications}") private String topicName;
-
-	private KafkaConsumer<String, NotificationEvent> consumer;
-	private static final Pattern TOKEN_PATTERN = Pattern.compile("token=([A-Za-z0-9_-]+)");
 
 	@BeforeEach
 	void setUp() {
@@ -61,7 +60,7 @@ public class RegisterEndpointIntegrationTest extends BaseIntegrationTest {
 	void tearDown() {
 		consumer.close();
 	}
-
+	
 	@Test
 	void register_endpoint_happy_path() {
 		// Arrange
@@ -72,9 +71,12 @@ public class RegisterEndpointIntegrationTest extends BaseIntegrationTest {
 
 		// Assert
 		response.expectStatus().isCreated();
-		assertRegistrationPersisted();
+		User user = assertUserPersisted();
+		assertTokenPersisted(user);
 		assertConfirmationEmailSent();
 	}
+	
+	// Helpers
 
 	private RestTestClient.ResponseSpec sendRegistrationRequest() {
 		return restTestClient.post()
@@ -84,20 +86,26 @@ public class RegisterEndpointIntegrationTest extends BaseIntegrationTest {
 				.exchange();
 	}
 
-	private void assertRegistrationPersisted() {
+	private User assertUserPersisted() {
 		User user = userRepository.findByUsername(USER.username())
 				.orElseThrow(() -> new AssertionError("User not persisted"));
+		
+		assertAll(
+				() -> assertEquals(AccountStatus.PENDING_CONFIRMATION, user.getAccountStatus()),
+				() -> assertTrue(passwordEncoder.matches(USER.password(), user.getPassword()))
+		);
+		return user;
+	}
+	
+	private void assertTokenPersisted(User user) {
 		Token token = tokenRepository.findByUser(user)
 				.orElseThrow(() -> new AssertionError("Token not persisted"));
 
 		assertAll(
-				() -> assertEquals(AccountStatus.PENDING_CONFIRMATION, user.getAccountStatus()),
-				() -> assertTrue(passwordEncoder.matches(USER.password(), user.getPassword())),
 				() -> assertEquals(TokenPurpose.ACCOUNT_CONFIRMATION, token.getPurpose()),
-				() -> await().atMost(Duration.ofSeconds(2))
-										.untilAsserted(() -> assertTrue(outboxRepository.findAll().isEmpty()))
+				() -> assertNull(token.getUsedAt())
 		);
-		
+	
 	}
 
 	// Expected content comes from NotificationType, so changing the template doesn't break the test.
@@ -115,7 +123,9 @@ public class RegisterEndpointIntegrationTest extends BaseIntegrationTest {
 		assertAll(
 				() -> assertEquals(NotificationType.VERIFY_EMAIL.getSubject(), event.subject()),
 				() -> assertEquals(NotificationType.VERIFY_EMAIL.getMessageText().formatted(frontEndUrl, rawToken), event.message()),
-				() -> assertEquals(USER.email(), event.emailAddress())
+				() -> assertEquals(USER.email(), event.emailAddress()),
+				() -> await().atMost(Duration.ofSeconds(2))
+				.untilAsserted(() -> assertTrue(outboxRepository.findAll().isEmpty()))
 		);
 	}
 }

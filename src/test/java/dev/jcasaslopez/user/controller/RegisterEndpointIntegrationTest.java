@@ -8,10 +8,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.consumer.KafkaConsumer;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -19,83 +22,100 @@ import org.springframework.http.MediaType;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.client.RestTestClient;
 
+import static org.awaitility.Awaitility.await;
+
 import dev.jcasaslopez.classroom.shared.enums.NotificationType;
 import dev.jcasaslopez.classroom.shared.enums.TokenPurpose;
 import dev.jcasaslopez.classroom.shared.event.NotificationEvent;
 import dev.jcasaslopez.user.base.BaseIntegrationTest;
 import dev.jcasaslopez.user.dto.UserRequestDto;
-import dev.jcasaslopez.user.entity.NotificationOutbox;
 import dev.jcasaslopez.user.entity.Token;
 import dev.jcasaslopez.user.entity.User;
 import dev.jcasaslopez.user.enums.AccountStatus;
-import dev.jcasaslopez.user.kafka.producer.NotificationEventProducer;
 import dev.jcasaslopez.user.util.KafkaTestHelper;
 import dev.jcasaslopez.user.utilities.Endpoints;
 
 public class RegisterEndpointIntegrationTest extends BaseIntegrationTest {
-	
-	@Autowired NotificationEventProducer producer;
-	@Autowired PasswordEncoder passwordEncoder;
-	
-	@Value("${frontend.url}") String frontEndUrl;
-	@Value("${kafka.topic.name.notifications}") private String topicName;	
+
+	private static final UserRequestDto USER = new UserRequestDto(
+			"joe.doe",
+			"D0eP@ssw0rd123",
+			"Joe Doe",
+			"joe.doe@example.com",
+			LocalDate.of(1990, 1, 1)
+	);
+
+	@Autowired private PasswordEncoder passwordEncoder;
+	@Value("${frontend.url}") private String frontEndUrl;
+	@Value("${kafka.topic.name.notifications}") private String topicName;
+
 	private KafkaConsumer<String, NotificationEvent> consumer;
-	
+	private static final Pattern TOKEN_PATTERN = Pattern.compile("token=([A-Za-z0-9_-]+)");
+
+	@BeforeEach
+	void setUp() {
+		consumer = KafkaTestHelper.createNotificationConsumer(kafkaContainer.getBootstrapServers(), topicName);
+	}
+
 	@AfterEach
 	void tearDown() {
-	    if (consumer != null) {
-	        consumer.close();
-	    }
+		consumer.close();
 	}
 
 	@Test
 	void register_endpoint_happy_path() {
-		// Arrange 
-		UserRequestDto USER = new UserRequestDto(
-				"joe.doe",
-				"D0eP@ssw0rd123",
-				"Joe Doe",
-				"joe.doe@example.com",
-				LocalDate.of(1990, 1, 1)
-				);
-
-		consumer = KafkaTestHelper.createNotificationConsumer(kafkaContainer.getBootstrapServers(), topicName);
+		// Arrange
+		// Kafka consumer created in setUp().
 
 		// Act
-		RestTestClient.ResponseSpec response = restTestClient.post()
+		RestTestClient.ResponseSpec response = sendRegistrationRequest();
+
+		// Assert
+		response.expectStatus().isCreated();
+		assertRegistrationPersisted();
+		assertConfirmationEmailSent();
+	}
+
+	private RestTestClient.ResponseSpec sendRegistrationRequest() {
+		return restTestClient.post()
 				.uri(Endpoints.REGISTRATION_PATH)
 				.contentType(MediaType.APPLICATION_JSON)
 				.body(USER)
 				.exchange();
-		
-		producer.processOutboxEvents();
-		
-        List<ConsumerRecord<String, NotificationEvent>> records = KafkaTestHelper.pollRecords(consumer, Duration.ofSeconds(2));
+	}
 
-		// Assert
-		response.expectStatus().isOk();
-
+	private void assertRegistrationPersisted() {
 		User user = userRepository.findByUsername(USER.username())
 				.orElseThrow(() -> new AssertionError("User not persisted"));
 		Token token = tokenRepository.findByUser(user)
 				.orElseThrow(() -> new AssertionError("Token not persisted"));
-		List<NotificationOutbox> outbox = outboxRepository.findAll();
 
 		assertAll(
 				() -> assertEquals(AccountStatus.PENDING_CONFIRMATION, user.getAccountStatus()),
-				() -> assertEquals(TokenPurpose.ACCOUNT_CONFIRMATION, token.getPurpose()),
 				() -> assertTrue(passwordEncoder.matches(USER.password(), user.getPassword())),
-				() -> assertEquals(0, outbox.size())
-				);
+				() -> assertEquals(TokenPurpose.ACCOUNT_CONFIRMATION, token.getPurpose()),
+				() -> await().atMost(Duration.ofSeconds(2))
+										.untilAsserted(() -> assertTrue(outboxRepository.findAll().isEmpty()))
+		);
 		
+	}
+
+	// Expected content comes from NotificationType, so changing the template doesn't break the test.
+	private void assertConfirmationEmailSent() {
+		List<ConsumerRecord<String, NotificationEvent>> records =
+				KafkaTestHelper.pollRecords(consumer, Duration.ofSeconds(2));
 		assertFalse(records.isEmpty(), "No NotificationEvent received within 2 seconds");
+
 		NotificationEvent event = records.get(0).value();
+
+		Matcher matcher = TOKEN_PATTERN.matcher(event.message());
+		assertTrue(matcher.find(), "No token found in the confirmation link");
+		String rawToken = matcher.group(1);
 		
-		String rawToken = event.message().split("token=")[1].split("\"")[0];
 		assertAll(
 				() -> assertEquals(NotificationType.VERIFY_EMAIL.getSubject(), event.subject()),
 				() -> assertEquals(NotificationType.VERIFY_EMAIL.getMessageText().formatted(frontEndUrl, rawToken), event.message()),
-				() -> assertEquals(user.getEmail(), event.emailAddress())
+				() -> assertEquals(USER.email(), event.emailAddress())
 		);
 	}
 }

@@ -32,8 +32,8 @@ public class AccountController {
 	@PostMapping(value = Endpoints.REGISTRATION_PATH, consumes = MediaType.APPLICATION_JSON_VALUE)
 	public ResponseEntity<StandardResponse<Void>> register(@Valid @RequestBody UserRequestDto user) throws JsonProcessingException{
 		accountService.initiateRegistration(user);
-		StandardResponse<Void> response = new StandardResponse<>("Token sent to the user to verify email", null, HttpStatus.OK);
-		return ResponseEntity.status(HttpStatus.OK).body(response);
+		StandardResponse<Void> response = new StandardResponse<>("Token sent to the user to verify email", null, HttpStatus.CREATED);
+		return ResponseEntity.status(HttpStatus.CREATED).body(response);
 	}
 
 }

@@ -25,7 +25,9 @@ public class SecurityConfig {
 						"/swagger-ui/**",
 						"/v3/api-docs/**"
 				).permitAll()
-				.requestMatchers(HttpMethod.POST, Endpoints.REGISTRATION_PATH).permitAll()
+				.requestMatchers(HttpMethod.POST, 
+						Endpoints.REGISTRATION_PATH,
+						Endpoints.ACCOUNT_CONFIRMATION_PATH).permitAll()
 				.anyRequest().authenticated()
 			);
 		return http.build();

@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.RestController;
 import com.fasterxml.jackson.core.JsonProcessingException;
 
 import dev.jcasaslopez.classroom.shared.dto.StandardResponse;
+import dev.jcasaslopez.user.dto.ConfirmAccountRequest;
 import dev.jcasaslopez.user.dto.UserRequestDto;
 import dev.jcasaslopez.user.service.AccountService;
 import dev.jcasaslopez.user.utilities.Endpoints;
@@ -34,6 +35,15 @@ public class AccountController {
 		accountService.initiateRegistration(user);
 		StandardResponse<Void> response = new StandardResponse<>("Token sent to the user to verify email", null, HttpStatus.CREATED);
 		return ResponseEntity.status(HttpStatus.CREATED).body(response);
+	}
+	
+	// 200 Account confirmed
+	// 400 MethodArgumentNotValidException, HttpMessageNotReadableException, InvalidTokenException, ObjectOptimisticLockingFailureException
+	@PostMapping(value = Endpoints.ACCOUNT_CONFIRMATION_PATH)
+	public ResponseEntity<StandardResponse<Void>> confirmAccount(@Valid @RequestBody ConfirmAccountRequest request) {
+		accountService.confirm(request.token());
+		StandardResponse<Void> response = new StandardResponse<>("Account confirmed successfully", null, HttpStatus.OK);
+		return ResponseEntity.status(HttpStatus.OK).body(response);
 	}
 
 }

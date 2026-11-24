@@ -48,14 +48,32 @@ public class AccountService {
 
 		NotificationOutbox notification = new NotificationOutbox(
 							NotificationType.VERIFY_EMAIL.getSubject(),
-							buildConfirmationMessage(token),
+							buildVerificationMessage(token),
 							user.email());
 		outboxRepository.save(notification);
 
 		log.info("Registration initiated for user {}", userEntity.getUsername());
 	}
+	
+	@Transactional
+	public void confirm(String token) {
+		// No explicit save(): user and token are managed, changes are flushed on commit.
+		
+		// If valid, verify() marks the token as used.
+		User user = tokenService.verify(token, TokenPurpose.ACCOUNT_CONFIRMATION);
 
-	private String buildConfirmationMessage(String token) {
+		user.confirm();
+
+		NotificationOutbox notification = new NotificationOutbox(
+				NotificationType.CREATE_ACCOUNT.getSubject(),
+				NotificationType.CREATE_ACCOUNT.getMessageText(),
+				user.getEmail());
+		outboxRepository.save(notification);
+
+		log.info("Account confirmed for user {}", user.getUsername());
+	}
+
+	private String buildVerificationMessage(String token) {
 	    return NotificationType.VERIFY_EMAIL.getMessageText().formatted(frontEndUrl, token);
 	}
 

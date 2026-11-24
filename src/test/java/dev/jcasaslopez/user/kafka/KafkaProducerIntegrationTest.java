@@ -57,7 +57,7 @@ public class KafkaProducerIntegrationTest extends BaseIntegrationTest {
         List<ConsumerRecord<String, NotificationEvent>> records = KafkaTestHelper.pollRecords(consumer, Duration.ofSeconds(2));
 
         // Assert
-        assertFalse(records.isEmpty(), "No NotificationEvent received within 10 seconds");
+        assertFalse(records.isEmpty(), "No NotificationEvent received within 2 seconds");
 		NotificationEvent event = records.get(0).value();
 		
         // We only validate that the event payload has been committed to the Kafka topic and has the correct structure 

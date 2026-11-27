@@ -33,7 +33,7 @@ public class UserRequestDtoValidationTest {
 	private static final String VALID_EMAIL = "123@test.com";
 	private static final LocalDate VALID_DATE_OF_BIRTH = LocalDate.of(1990, 5, 15);
 
-	private static final String INVALID_PASSWORD_MESSAGE = "Password must have at least 8 characters, including one upper-case letter, one lower-case letter, a number and a symbol";
+	private static final String INVALID_PASSWORD_MESSAGE = "Password must be between 8 and 72 characters, including one upper-case letter, one lower-case letter, a number and a symbol";
 	private static final String REQUIRED_USERNAME_MESSAGE = "Username field is required";
 	private static final String USERNAME_LENGTH_MESSAGE = "Username must be between 6 and 20 characters";
 	private static final String REQUIRED_PASSWORD_MESSAGE = "Password field is required";
@@ -124,6 +124,9 @@ public class UserRequestDtoValidationTest {
 				// Password with minimum length (8)
 				Arguments.of(new UserRequestDto(VALID_USERNAME, "Passw12!", VALID_FULLNAME, VALID_EMAIL, VALID_DATE_OF_BIRTH)),
 
+				// Password with maximum length (72)
+				Arguments.of(new UserRequestDto(VALID_USERNAME, "Aa1!" + "a".repeat(68), VALID_FULLNAME, VALID_EMAIL, VALID_DATE_OF_BIRTH)),
+				
 				// Full name with maximum length (30)
 				Arguments.of(new UserRequestDto(VALID_USERNAME, VALID_PASSWORD, "a".repeat(30), VALID_EMAIL, VALID_DATE_OF_BIRTH)),
 
@@ -178,6 +181,11 @@ public class UserRequestDtoValidationTest {
 				Arguments.of(
 						new UserRequestDto(VALID_USERNAME, "Pass12%", VALID_FULLNAME, VALID_EMAIL, VALID_DATE_OF_BIRTH),
 						INVALID_PASSWORD_MESSAGE),
+				
+				// Password too long (max=72)
+				Arguments.of(
+				        new UserRequestDto(VALID_USERNAME, "Aa1!" + "a".repeat(69), VALID_FULLNAME, VALID_EMAIL, VALID_DATE_OF_BIRTH),
+				        INVALID_PASSWORD_MESSAGE),
 
 				// Full name is null
 				Arguments.of(

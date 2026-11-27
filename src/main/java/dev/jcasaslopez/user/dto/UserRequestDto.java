@@ -2,12 +2,12 @@ package dev.jcasaslopez.user.dto;
 
 import java.time.LocalDate;
 
+import dev.jcasaslopez.user.validation.ValidPassword;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Past;
-import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 @Schema(name = "UserRequestDto", description = "Data required to create a new user")
@@ -21,8 +21,7 @@ public record UserRequestDto(
 	@Schema(description = "Secure password (min 8 chars, upper/lowercase, number and symbol)",
 	        example = "Secure@123")
 	@NotBlank(message = "Password field is required")
-	@Pattern(regexp = "^(?=.*[a-z])(?=.*[A-Z])(?=.*\\d)(?=.*[@$!%*?&.,:;#_\\-])[A-Za-z\\d@$!%*?&.,:;#_\\-]{8,}$",
-	         message = "Password must have at least 8 characters, including one upper-case letter, one lower-case letter, a number and a symbol")
+	@ValidPassword
 	String password,
 
 	@Schema(description = "Full name of the user", example = "John Doe")

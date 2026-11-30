@@ -32,14 +32,17 @@ import dev.jcasaslopez.user.dto.UserRequestDto;
 import dev.jcasaslopez.user.entity.Token;
 import dev.jcasaslopez.user.entity.User;
 import dev.jcasaslopez.user.enums.AccountStatus;
+import dev.jcasaslopez.user.mapper.UserMapper;
 import dev.jcasaslopez.user.util.KafkaTestHelper;
 import dev.jcasaslopez.user.utilities.Endpoints;
 
 public class RegisterIntegrationTest extends BaseIntegrationTest {
 	
 	@Autowired private PasswordEncoder passwordEncoder;
+	@Autowired private UserMapper userMapper;
 
 	@Value("${frontend.url}") private String frontEndUrl;
+	@Value("${frontend.paths.account-confirmation}") private String accountConfirmationPath;
 	@Value("${kafka.topic.name.notifications}") private String topicName;
 	private KafkaConsumer<String, NotificationEvent> consumer;
 	private static final Pattern TOKEN_PATTERN = Pattern.compile("token=([A-Za-z0-9_-]+)");
@@ -49,8 +52,9 @@ public class RegisterIntegrationTest extends BaseIntegrationTest {
 			"Joe Doe",
 			"joe.doe@example.com",
 			LocalDate.of(1990, 1, 1)
-	);
-
+	);	
+	private static final String EXISTING_USER_PASSWORD = "Ex1st1ngP@ss123";
+	
 	@BeforeEach
 	void setUp() {
 		consumer = KafkaTestHelper.createNotificationConsumer(kafkaContainer.getBootstrapServers(), topicName);
@@ -70,10 +74,65 @@ public class RegisterIntegrationTest extends BaseIntegrationTest {
 		RestTestClient.ResponseSpec response = sendRegistrationRequest();
 
 		// Assert
-		response.expectStatus().isCreated();
-		User user = assertUserPersisted();
-		assertTokenPersisted(user);
-		assertConfirmationEmailSent();
+		response.expectStatus().isAccepted();
+		User user = assertUserIsPersisted();
+		assertTokenIsPersisted(user);
+		assertConfirmationEmailIsSent();
+	}
+	
+	@Test
+	void register_endpoint_notifies_owner_when_email_belongs_to_active_account() {
+		// Arrange
+		// Kafka consumer created in setUp().
+		User existingUser = persistExistingActiveUser();
+
+		// Act
+		RestTestClient.ResponseSpec response = sendRegistrationRequest();
+
+		// Assert
+		response.expectStatus().isAccepted();
+		User reloadedUser = userRepository.findById(existingUser.getIdUser())
+				.orElseThrow(() -> new AssertionError("Existing user not found"));
+
+		assertAll(
+				// The new registration is not persisted, only the existing user stays in the database
+				() -> assertEquals(1, userRepository.count()),
+
+				// The new registration's password does not overwrite the existing one
+				() -> assertTrue(passwordEncoder.matches(EXISTING_USER_PASSWORD, reloadedUser.getPassword())),
+
+				// The email already exists, so no token is issued
+				() -> assertEquals(0, tokenRepository.count())
+		);
+		assertRegistrationAttemptSent();
+	}
+	
+	@Test
+	void register_endpoint_resends_confirmation_when_email_belongs_to_pending_account() {
+		// Arrange
+		// Kafka consumer created in setUp().
+		sendRegistrationRequest();
+		// Consumes the first confirmation email so it is not mistaken for the resent one
+		assertNotificationIsPublished();
+
+		// Act
+		RestTestClient.ResponseSpec response = sendRegistrationRequest();
+
+		// Assert
+		response.expectStatus().isAccepted();
+		User user = userRepository.findByUsername(USER.username())
+				.orElseThrow(() -> new AssertionError("User not persisted"));
+		List<Token> tokens = tokenRepository.findAllByUser(user);
+
+		assertAll(
+				// The second registration does not create a new user
+				() -> assertEquals(1, userRepository.count()),
+
+				// The first token is revoked and a new one is issued
+				() -> assertEquals(2, tokens.size()),
+				() -> assertEquals(1, tokens.stream().filter(token -> token.getUsedAt() == null).count())
+		);
+		assertConfirmationEmailIsSent();
 	}
 	
 	// Helpers
@@ -85,8 +144,24 @@ public class RegisterIntegrationTest extends BaseIntegrationTest {
 				.body(USER)
 				.exchange();
 	}
+	
+	private User persistExistingActiveUser() {
+		UserRequestDto existingUser = new UserRequestDto(
+				"other.guy",
+				EXISTING_USER_PASSWORD,
+				"Other Guy",
+				USER.email(),
+				LocalDate.of(1995, 1, 1)
+		);
 
-	private User assertUserPersisted() {
+		User user = userMapper.toEntity(existingUser, passwordEncoder.encode(EXISTING_USER_PASSWORD));
+		
+		// Sets the account to ACTIVE status
+		user.confirm();
+		return userRepository.save(user);
+	}
+	
+	private User assertUserIsPersisted() {
 		User user = userRepository.findByUsername(USER.username())
 				.orElseThrow(() -> new AssertionError("User not persisted"));
 		
@@ -97,35 +172,50 @@ public class RegisterIntegrationTest extends BaseIntegrationTest {
 		return user;
 	}
 	
-	private void assertTokenPersisted(User user) {
-		Token token = tokenRepository.findByUser(user)
-				.orElseThrow(() -> new AssertionError("Token not persisted"));
+	private void assertTokenIsPersisted(User user) {
+		List<Token> tokens = tokenRepository.findAllByUser(user);
+		assertEquals(1, tokens.size(), "Expected exactly one token for the user");
 
+		Token token = tokens.get(0);
 		assertAll(
 				() -> assertEquals(TokenPurpose.ACCOUNT_CONFIRMATION, token.getPurpose()),
 				() -> assertNull(token.getUsedAt())
 		);
-	
 	}
-
-	// Expected content comes from NotificationType, so changing the template doesn't break the test.
-	private void assertConfirmationEmailSent() {
+	
+	// Waits for the notification and checks it went through the outbox.
+	private NotificationEvent assertNotificationIsPublished() {
 		List<ConsumerRecord<String, NotificationEvent>> records =
 				KafkaTestHelper.pollRecords(consumer, Duration.ofSeconds(2));
 		assertFalse(records.isEmpty(), "No NotificationEvent received within 2 seconds");
 
-		NotificationEvent event = records.get(0).value();
+		await().atMost(Duration.ofSeconds(2))
+				.untilAsserted(() -> assertTrue(outboxRepository.findAll().isEmpty()));
+
+		return records.get(0).value();
+	}
+
+	private void assertConfirmationEmailIsSent() {
+		NotificationEvent event = assertNotificationIsPublished();
 
 		Matcher matcher = TOKEN_PATTERN.matcher(event.message());
 		assertTrue(matcher.find(), "No token found in the confirmation link");
-		String rawToken = matcher.group(1);
-		
+		String expectedLink = frontEndUrl + accountConfirmationPath + "?token=" + matcher.group(1);
+
 		assertAll(
 				() -> assertEquals(NotificationType.VERIFY_EMAIL.getSubject(), event.subject()),
-				() -> assertEquals(NotificationType.VERIFY_EMAIL.getMessageText().formatted(frontEndUrl, rawToken), event.message()),
-				() -> assertEquals(USER.email(), event.emailAddress()),
-				() -> await().atMost(Duration.ofSeconds(2))
-				.untilAsserted(() -> assertTrue(outboxRepository.findAll().isEmpty()))
+				() -> assertEquals(NotificationType.VERIFY_EMAIL.getMessageText().formatted(expectedLink), event.message()),
+				() -> assertEquals(USER.email(), event.emailAddress())
+		);
+	}
+
+	private void assertRegistrationAttemptSent() {
+		NotificationEvent event = assertNotificationIsPublished();
+
+		assertAll(
+				() -> assertEquals(NotificationType.REGISTRATION_ATTEMPT.getSubject(), event.subject()),
+				() -> assertEquals(NotificationType.REGISTRATION_ATTEMPT.getMessageText(), event.message()),
+				() -> assertEquals(USER.email(), event.emailAddress())
 		);
 	}
 }

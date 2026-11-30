@@ -8,8 +8,6 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-
 import dev.jcasaslopez.classroom.shared.dto.StandardResponse;
 import dev.jcasaslopez.user.dto.ConfirmAccountRequest;
 import dev.jcasaslopez.user.dto.UserRequestDto;
@@ -27,14 +25,15 @@ public class AccountController {
 		this.accountService = accountService;
 	}
 
-	// 201 Registration initiated
+	// 202 Registration request accepted (same response whether the email exists or not)
 	// 400 MethodArgumentNotValidException, HttpMessageNotReadableException
-	// 409 DataIntegrityViolationException
+	// 409 DataIntegrityViolationException, UsernameAlreadyTakenException
 	@PostMapping(value = Endpoints.REGISTRATION_PATH, consumes = MediaType.APPLICATION_JSON_VALUE)
-	public ResponseEntity<StandardResponse<Void>> register(@Valid @RequestBody UserRequestDto user) throws JsonProcessingException{
+	public ResponseEntity<StandardResponse<Void>> register(@Valid @RequestBody UserRequestDto user) {
 		accountService.initiateRegistration(user);
-		StandardResponse<Void> response = new StandardResponse<>("Token sent to the user to verify email", null, HttpStatus.CREATED);
-		return ResponseEntity.status(HttpStatus.CREATED).body(response);
+		StandardResponse<Void> response = new StandardResponse<>(
+				"Check your email to complete the registration", null, HttpStatus.ACCEPTED);
+		return ResponseEntity.status(HttpStatus.ACCEPTED).body(response);
 	}
 	
 	// 200 Account confirmed

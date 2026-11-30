@@ -49,11 +49,17 @@ public class GlobalExceptionHandler {
 	}
 
 	@ExceptionHandler(DataIntegrityViolationException.class)
-	public ResponseEntity<StandardResponse<Void>> handleConflict(DataIntegrityViolationException ex) {
+	public ResponseEntity<StandardResponse<Void>> handleDataIntegrityViolation(DataIntegrityViolationException ex) {
 		log.info("Data integrity violation: {}", ex.getMostSpecificCause().getMessage());
 		return error(HttpStatus.CONFLICT, "Username or email already exists");
 	}
 
+	@ExceptionHandler(UsernameAlreadyTakenException.class)
+	public ResponseEntity<StandardResponse<Void>> handleUsernameAlreadyTaken(UsernameAlreadyTakenException ex) {
+		log.info("Username already taken: {}", ex.getMessage());
+		return error(HttpStatus.CONFLICT, "Username already taken");
+	}
+	
 	@ExceptionHandler(Exception.class)
 	public ResponseEntity<StandardResponse<Void>> handleUnexpected(Exception ex) {
 		// Spring's own exceptions (405, 415, 404...) carry their status: keep it instead of turning them into 500.

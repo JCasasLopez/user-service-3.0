@@ -20,6 +20,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.client.RestTestClient;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import dev.jcasaslopez.classroom.shared.enums.NotificationType;
 import dev.jcasaslopez.classroom.shared.enums.TokenPurpose;
@@ -36,6 +37,7 @@ import dev.jcasaslopez.user.utilities.Endpoints;
 public class ConfirmAccountIntegrationTest extends BaseIntegrationTest {
 
 	@Autowired private TokenService tokenService;
+	@Autowired private TransactionTemplate transactionTemplate;
 
 	@Value("${kafka.topic.name.notifications}") private String topicName;
 	private KafkaConsumer<String, NotificationEvent> consumer;
@@ -55,7 +57,7 @@ public class ConfirmAccountIntegrationTest extends BaseIntegrationTest {
 		// Arrange
 		// Kafka consumer created in setUp().
 		User user = userRepository.save(createPendingUser());
-		String token = tokenService.issue(user, TokenPurpose.ACCOUNT_CONFIRMATION);
+		String token = transactionTemplate.execute(status -> tokenService.issue(user, TokenPurpose.ACCOUNT_CONFIRMATION));
 		ConfirmAccountRequest request = new ConfirmAccountRequest(token);
 
 		// Act
@@ -96,8 +98,10 @@ public class ConfirmAccountIntegrationTest extends BaseIntegrationTest {
 	}
 	
 	private void assertTokenMarkedAsUsed(User user) {
-		Token token = tokenRepository.findByUser(user)
-				.orElseThrow(() -> new AssertionError("Token not persisted"));
+		List<Token> tokens = tokenRepository.findAllByUser(user);
+		assertEquals(1, tokens.size(), "Expected exactly one token for the user");
+
+		Token token = tokens.get(0);
 
 		assertNotNull(token.getUsedAt());
 	}

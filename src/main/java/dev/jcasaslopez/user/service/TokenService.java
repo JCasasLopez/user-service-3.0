@@ -17,7 +17,8 @@ import dev.jcasaslopez.user.entity.Token;
 import dev.jcasaslopez.user.entity.User;
 import dev.jcasaslopez.user.exception.InvalidTokenException;
 import dev.jcasaslopez.user.repository.TokenRepository;
-import jakarta.transaction.Transactional;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class TokenService {
@@ -30,7 +31,7 @@ public class TokenService {
 		this.tokenRepository = tokenRepository;
 	}
 
-	@Transactional
+	@Transactional(propagation = Propagation.MANDATORY)
 	public String issue(User user, TokenPurpose purpose) {
 		String rawToken = generateToken();
 		LocalDateTime expiresAt = LocalDateTime.now().plus(purpose.timeToLive());
@@ -41,7 +42,13 @@ public class TokenService {
 		return rawToken;
 	}
 	
-	@Transactional
+	@Transactional(propagation = Propagation.MANDATORY)
+	public void revokeActive(User user, TokenPurpose purpose) {
+		int numberTokensRevoked = tokenRepository.revokeActiveTokens(user, purpose, LocalDateTime.now());
+		log.info("Revoking {} {} tokens for user {}", numberTokensRevoked, purpose.name(), user.getIdUser());
+	}
+	
+	@Transactional(propagation = Propagation.MANDATORY)
 	public User verify(String rawToken, TokenPurpose purpose) {
 		LocalDateTime now = LocalDateTime.now();
 		Token token = tokenRepository.findByTokenHash(hash(rawToken))

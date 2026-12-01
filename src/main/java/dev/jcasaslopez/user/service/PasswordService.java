@@ -69,7 +69,7 @@ public class PasswordService {
 	}
 	
 	@Transactional
-	public void confirmPasswordReset(String newPassword, String token) {
+	public void confirmPasswordReset(String token, String newPassword) {
 		// No explicit save() for user and token: they are managed, changes are flushed on commit.
 		// If valid, verify() marks the token as used.
 		User user = tokenService.verify(token, TokenPurpose.PASSWORD_RESET);

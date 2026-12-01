@@ -19,6 +19,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.client.RestTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -26,22 +27,25 @@ import dev.jcasaslopez.classroom.shared.enums.NotificationType;
 import dev.jcasaslopez.classroom.shared.enums.TokenPurpose;
 import dev.jcasaslopez.classroom.shared.event.NotificationEvent;
 import dev.jcasaslopez.user.base.BaseIntegrationTest;
-import dev.jcasaslopez.user.dto.ConfirmAccountRequest;
+import dev.jcasaslopez.user.dto.PasswordResetConfirmRequestDto;
 import dev.jcasaslopez.user.entity.Token;
 import dev.jcasaslopez.user.entity.User;
-import dev.jcasaslopez.user.enums.AccountStatus;
 import dev.jcasaslopez.user.service.TokenService;
 import dev.jcasaslopez.user.util.KafkaTestHelper;
 import dev.jcasaslopez.user.utilities.Endpoints;
 
-public class ConfirmAccountIntegrationTest extends BaseIntegrationTest {
-
+public class ConfirmResetPasswordIntegrationTest extends BaseIntegrationTest {
+	
+	@Autowired private PasswordEncoder passwordEncoder;
 	@Autowired private TokenService tokenService;
 	@Autowired private TransactionTemplate transactionTemplate;
-
 	@Value("${kafka.topic.name.notifications}") private String topicName;
-	private KafkaConsumer<String, NotificationEvent> consumer;
 
+	private KafkaConsumer<String, NotificationEvent> consumer;
+	private static final String PASSWORD = "D0eP@ssw0rd123";
+	private static final String NEW_PASSWORD = "NewPassword123%";
+	private static final String EMAIL = "joe.doe@example.com";
+	
 	@BeforeEach
 	void setUp() {
 		consumer = KafkaTestHelper.createNotificationConsumer(kafkaContainer.getBootstrapServers(), topicName);
@@ -53,48 +57,56 @@ public class ConfirmAccountIntegrationTest extends BaseIntegrationTest {
 	}
 
 	@Test
-	void confirm_account_endpoint_happy_path() {
+	void confirm_reset_password_endpoint_happy_path() {
 		// Arrange
-		// Kafka consumer created in setUp().
-		User user = userRepository.save(createPendingUser());
-		String token = transactionTemplate.execute(status -> tokenService.issue(user, TokenPurpose.ACCOUNT_CONFIRMATION));
-		ConfirmAccountRequest request = new ConfirmAccountRequest(token);
+		User user = persistUser();
+		String token = transactionTemplate.execute(status -> tokenService.issue(user, TokenPurpose.PASSWORD_RESET));
+		PasswordResetConfirmRequestDto request = new PasswordResetConfirmRequestDto(token, NEW_PASSWORD);
 
 		// Act
 		RestTestClient.ResponseSpec response = sendConfirmationRequest(request);
-
+		
 		// Assert
 		response.expectStatus().isOk();
-		assertAccountSetToActive(user.getUsername());
 		assertTokenMarkedAsUsed(user);
-		assertConfirmationEmailSent(user.getEmail());
+		assertConfirmationEmailSent(EMAIL);
+		assertPasswordIsChanged();
+	}
+	
+	@Test
+	void confirm_reset_password_rejects_already_used_token() {
+		// Arrange
+		User user = persistUser();
+		String token = transactionTemplate.execute(status -> tokenService.issue(user, TokenPurpose.PASSWORD_RESET));
+		sendConfirmationRequest(new PasswordResetConfirmRequestDto(token, NEW_PASSWORD));
+
+		// Act
+		RestTestClient.ResponseSpec response =
+				sendConfirmationRequest(new PasswordResetConfirmRequestDto(token, "An0therP@ss123"));
+
+		// Assert
+		response.expectStatus().isBadRequest();
+		User reloadedUser = userRepository.findByEmail(EMAIL).orElseThrow();
+
+		// The second request does not overwrite the password set with the first one
+		assertTrue(passwordEncoder.matches(NEW_PASSWORD, reloadedUser.getPassword()));
 	}
 	
 	// Helpers
 
-	private User createPendingUser() {
-		return new User(
-				"joe.doe",
-				"D0eP@ssw0rd123",
-				"Joe Doe",
-				"joe.doe@example.com",
-				LocalDate.of(1990, 1, 1)
-				);
+	private User persistUser() {
+		User user = new User("joe.doe", passwordEncoder.encode(PASSWORD), "Joe Doe", EMAIL, LocalDate.of(1990, 1, 1));
+		// Sets the account to ACTIVE status before persisting it
+		user.confirm();
+		return userRepository.save(user);
 	}
-
-	private RestTestClient.ResponseSpec sendConfirmationRequest(ConfirmAccountRequest request) {
+	
+	private RestTestClient.ResponseSpec sendConfirmationRequest(PasswordResetConfirmRequestDto request) {
 		return restTestClient.post()
-				.uri(Endpoints.ACCOUNT_CONFIRMATION_PATH)
+				.uri(Endpoints.PASSWORD_RESET_CONFIRM_PATH)
 				.contentType(MediaType.APPLICATION_JSON)
 				.body(request)
 				.exchange();
-	}
-
-	private void assertAccountSetToActive(String username) {
-		User user = userRepository.findByUsername(username)
-				.orElseThrow(() -> new AssertionError("User not persisted"));
-
-		assertEquals(AccountStatus.ACTIVE, user.getAccountStatus());
 	}
 	
 	private void assertTokenMarkedAsUsed(User user) {
@@ -106,6 +118,14 @@ public class ConfirmAccountIntegrationTest extends BaseIntegrationTest {
 		assertNotNull(token.getUsedAt());
 	}
 
+	private void assertPasswordIsChanged() {
+		User reloadedUser = userRepository.findByEmail(EMAIL).orElseThrow();
+		assertAll(
+				() -> assertTrue(passwordEncoder.matches(NEW_PASSWORD, reloadedUser.getPassword())),
+				() -> assertFalse(passwordEncoder.matches(PASSWORD, reloadedUser.getPassword()))
+				);
+	}
+
 	// Expected content comes from NotificationType, so changing the template doesn't break the test.
 	private void assertConfirmationEmailSent(String email) {
 		List<ConsumerRecord<String, NotificationEvent>> records =
@@ -115,12 +135,11 @@ public class ConfirmAccountIntegrationTest extends BaseIntegrationTest {
 		NotificationEvent event = records.get(0).value();
 
 		assertAll(
-				() -> assertEquals(NotificationType.CREATE_ACCOUNT.getSubject(), event.subject()),
-				() -> assertEquals(NotificationType.CREATE_ACCOUNT.getMessageText(), event.message()),
+				() -> assertEquals(NotificationType.RESET_PASSWORD.getSubject(), event.subject()),
+				() -> assertEquals(NotificationType.RESET_PASSWORD.getMessageText(), event.message()),
 				() -> assertEquals(email, event.emailAddress()),
 				() -> await().atMost(Duration.ofSeconds(2))
-				.untilAsserted(() -> assertTrue(outboxRepository.findAll().isEmpty()))
+						.untilAsserted(() -> assertTrue(outboxRepository.findAll().isEmpty()))
 				);
 	}
-
 }

@@ -73,7 +73,6 @@ public class AccountService {
 	@Transactional
 	public void confirm(String token) {
 		// No explicit save() for user and token: they are managed, changes are flushed on commit.
-		
 		// If valid, verify() marks the token as used.
 		User user = tokenService.verify(token, TokenPurpose.ACCOUNT_CONFIRMATION);
 

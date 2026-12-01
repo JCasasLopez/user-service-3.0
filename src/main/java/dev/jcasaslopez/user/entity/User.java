@@ -109,16 +109,8 @@ public class User {
 		return lockedUntil;
 	}
 
-	public void setPassword(String password) {
-		this.password = password;
-	}
-
 	public void setRole(RoleName role) {
 		this.role = role;
-	}
-
-	public void setAccountStatus(AccountStatus accountStatus) {
-		this.accountStatus = accountStatus;
 	}
 
 	// Returns true only when this failed attempt causes the account to be locked.
@@ -152,6 +144,10 @@ public class User {
 			throw new IllegalStateException("Only accounts pending confirmation can be confirmed");
 		}
 		accountStatus = AccountStatus.ACTIVE;
+	}
+	
+	public void changePassword(String newEncodedPassword) {
+		password = newEncodedPassword;
 	}
 
 }

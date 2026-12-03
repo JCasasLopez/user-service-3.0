@@ -9,7 +9,7 @@ import dev.jcasaslopez.user.repository.UserRepository;
 @Service
 public class CustomUserDetailsService implements org.springframework.security.core.userdetails.UserDetailsService {
 		
-	private UserRepository repository;
+	private final UserRepository repository;
 	
 	public CustomUserDetailsService(UserRepository repository) {
 		this.repository = repository;

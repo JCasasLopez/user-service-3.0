@@ -11,6 +11,10 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
+import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.authentication.DisabledException;
+import org.springframework.security.authentication.LockedException;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.ErrorResponse;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -46,6 +50,18 @@ public class GlobalExceptionHandler {
 	public ResponseEntity<StandardResponse<Void>> handleInvalidToken(RuntimeException ex) {
 		log.warn("Token rejected: {}", ex.getClass().getSimpleName());
 		return error(HttpStatus.BAD_REQUEST, "Invalid or expired token");
+	}
+	
+	@ExceptionHandler({BadCredentialsException.class, LockedException.class})
+	public ResponseEntity<StandardResponse<Void>> handleFailedLogin(AuthenticationException ex) {
+		log.warn("Login rejected: {}", ex.getClass().getSimpleName());
+		return error(HttpStatus.UNAUTHORIZED, "Invalid username or password");
+	}
+
+	@ExceptionHandler(DisabledException.class)
+	public ResponseEntity<StandardResponse<Void>> handleDisabledAccount(DisabledException ex) {
+		log.warn("Login rejected: account not active");
+		return error(HttpStatus.UNAUTHORIZED, "Account is not active");
 	}
 
 	@ExceptionHandler(DataIntegrityViolationException.class)

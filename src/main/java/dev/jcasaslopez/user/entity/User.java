@@ -112,6 +112,10 @@ public class User {
 	public void setRole(RoleName role) {
 		this.role = role;
 	}
+	
+	public void setAccountStatus(AccountStatus accountStatus) {
+		this.accountStatus = accountStatus;
+	}
 
 	// Returns true only when this failed attempt causes the account to be locked.
 	public boolean registerFailedLogin(int maxAttempts, Duration lockDuration, LocalDateTime now) {

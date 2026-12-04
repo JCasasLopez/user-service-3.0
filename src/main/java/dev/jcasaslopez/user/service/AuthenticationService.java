@@ -1,0 +1,86 @@
+package dev.jcasaslopez.user.service;
+
+import java.time.Duration;
+import java.time.LocalDateTime;
+import java.util.List;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.Authentication;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import dev.jcasaslopez.classroom.shared.enums.TokenPurpose;
+import dev.jcasaslopez.classroom.shared.security.JwtGenerator;
+import dev.jcasaslopez.user.dto.AuthTokens;
+import dev.jcasaslopez.user.entity.User;
+import dev.jcasaslopez.user.repository.UserRepository;
+import dev.jcasaslopez.user.security.CustomUserDetails;
+
+@Service
+public class AuthenticationService {
+
+	private static final Logger log = LoggerFactory.getLogger(AuthenticationService.class);
+
+	private final AuthenticationManager authenticationManager;
+	private final UserRepository userRepository;
+	private final TokenService tokenService;
+	private final int maxFailedAttempts;
+	private final Duration lockDuration;
+	private final JwtGenerator jwtGenerator;
+	
+	public AuthenticationService(AuthenticationManager authenticationManager, 
+			UserRepository userRepository,
+			TokenService tokenService,  
+			@Value("${security.login.max-failed-attempts}") int maxFailedAttempts, 
+			@Value("${security.login.lock-duration}") Duration lockDuration, 
+			JwtGenerator jwtGenerator) {
+		this.authenticationManager = authenticationManager;
+		this.userRepository = userRepository;
+		this.tokenService = tokenService;
+		this.maxFailedAttempts = maxFailedAttempts;
+		this.lockDuration = lockDuration;
+		this.jwtGenerator = jwtGenerator;
+	}
+
+	// noRollbackFor: the failed attempt must be persisted even though the exception is rethrown.
+	@Transactional(noRollbackFor = BadCredentialsException.class)
+	public AuthTokens login(String username, String password) {
+		Authentication authentication;
+		try {
+			authentication = authenticationManager.authenticate(
+					UsernamePasswordAuthenticationToken.unauthenticated(username, password));
+		} catch (BadCredentialsException ex) {
+			registerFailedLogin(username);
+			throw ex;
+		}
+
+		User user = ((CustomUserDetails) authentication.getPrincipal()).getUser();
+		user.resetFailedLoginAttempts();
+
+		log.info("User {} logged in", username);
+		
+		String accessToken = jwtGenerator.generate(
+		        user.getIdUser(),
+		        user.getEmail(),
+		        List.of(user.getRole().name()),
+		        TokenPurpose.ACCESS.timeToLive());
+
+		return new AuthTokens(accessToken, tokenService.issue(user, TokenPurpose.REFRESH));
+	}
+
+	// Unknown usernames also raise BadCredentialsException: nothing to count in that case.
+	private void registerFailedLogin(String username) {
+		userRepository.findByUsername(username).ifPresent(user -> {
+			boolean locked = user.registerFailedLogin(maxFailedAttempts, lockDuration, LocalDateTime.now());
+			log.warn("Failed login for user {}", username);
+			if (locked) {
+				log.warn("Account {} locked until {}", username, user.getLockedUntil());
+			}
+		});
+	}
+}

@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.RestController;
 import dev.jcasaslopez.classroom.shared.dto.StandardResponse;
 import dev.jcasaslopez.user.dto.AuthTokens;
 import dev.jcasaslopez.user.dto.LoginRequestDto;
+import dev.jcasaslopez.user.dto.RefreshTokenRequestDto;
 import dev.jcasaslopez.user.service.AuthenticationService;
 import dev.jcasaslopez.user.utilities.Endpoints;
 import jakarta.validation.Valid;
@@ -30,6 +31,15 @@ public class AuthenticationController {
 	public ResponseEntity<StandardResponse<AuthTokens>> login(@Valid @RequestBody LoginRequestDto loginRequest) {
 		AuthTokens authTokens = authenticationService.login(loginRequest.username(), loginRequest.password());
 		StandardResponse<AuthTokens> response = new StandardResponse<>("Login successful", authTokens, HttpStatus.OK);
+		return ResponseEntity.status(HttpStatus.OK).body(response);
+	}
+	
+	// 200 Logout successful
+	// 400 InvalidTokenException, HttpMessageNotReadableException, MethodArgumentNotValidException
+	@PostMapping(value = Endpoints.LOGOUT_PATH, consumes = MediaType.APPLICATION_JSON_VALUE)
+	public ResponseEntity<StandardResponse<Void>> logout(@Valid @RequestBody RefreshTokenRequestDto refreshTokenRequest) {
+		authenticationService.logout(refreshTokenRequest.refreshToken());
+		StandardResponse<Void> response = new StandardResponse<>("Logout successful", null, HttpStatus.OK);
 		return ResponseEntity.status(HttpStatus.OK).body(response);
 	}
 }

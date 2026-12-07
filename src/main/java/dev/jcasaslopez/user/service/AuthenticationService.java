@@ -72,6 +72,12 @@ public class AuthenticationService {
 
 		return new AuthTokens(accessToken, tokenService.issue(user, TokenPurpose.REFRESH));
 	}
+	
+	@Transactional
+	public void logout(String refreshToken) {
+		User user = tokenService.verify(refreshToken, TokenPurpose.REFRESH);
+		tokenService.revokeActive(user, TokenPurpose.REFRESH);
+	}
 
 	// Unknown usernames also raise BadCredentialsException: nothing to count in that case.
 	private void registerFailedLogin(String username) {

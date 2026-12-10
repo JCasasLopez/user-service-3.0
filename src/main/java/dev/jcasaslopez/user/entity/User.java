@@ -113,10 +113,6 @@ public class User {
 		this.role = role;
 	}
 	
-	public void setAccountStatus(AccountStatus accountStatus) {
-		this.accountStatus = accountStatus;
-	}
-
 	// Returns true only when this failed attempt causes the account to be locked.
 	public boolean registerFailedLogin(int maxAttempts, Duration lockDuration, LocalDateTime now) {
 		if (isLocked(now)) {
@@ -148,6 +144,27 @@ public class User {
 			throw new IllegalStateException("Only accounts pending confirmation can be confirmed");
 		}
 		accountStatus = AccountStatus.ACTIVE;
+	}
+	
+	public void block() {
+		if (accountStatus != AccountStatus.ACTIVE) {
+			throw new IllegalStateException("Only active accounts can be blocked");
+		}
+		accountStatus = AccountStatus.BLOCKED;
+	}
+	
+	public void unblock() {
+		if (accountStatus != AccountStatus.BLOCKED) {
+			throw new IllegalStateException("Only blocked accounts can be unblocked");
+		}
+		accountStatus = AccountStatus.ACTIVE;
+	}
+	
+	public void suspendPermanently() {
+		if (accountStatus == AccountStatus.PERMANENTLY_SUSPENDED) {
+			throw new IllegalStateException("The account is already permanently suspended");
+		}
+		accountStatus = AccountStatus.PERMANENTLY_SUSPENDED;
 	}
 	
 	public void changePassword(String newEncodedPassword) {

@@ -27,6 +27,7 @@ public class Token {
 	@GeneratedValue(strategy = GenerationType.IDENTITY)
 	private Long idToken;
 
+	// SHA-256 hex digest: always 64 chars
 	@Column(nullable = false, unique = true, updatable = false, length = 64)
 	private String tokenHash;
 

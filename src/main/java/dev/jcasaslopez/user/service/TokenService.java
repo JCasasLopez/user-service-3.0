@@ -44,8 +44,9 @@ public class TokenService {
 	
 	@Transactional(propagation = Propagation.MANDATORY)
 	public void revokeActive(User user, TokenPurpose purpose) {
-		int numberTokensRevoked = tokenRepository.revokeActiveTokens(user, purpose, LocalDateTime.now());
-		log.info("Revoking {} {} tokens for user {}", numberTokensRevoked, purpose.name(), user.getIdUser());
+		LocalDateTime now = LocalDateTime.now();
+		tokenRepository.findAllByUserAndPurposeAndUsedAtIsNull(user, purpose).forEach(t -> t.markAsUsed(now));
+		log.info("Revoked {} tokens for user {}", purpose, user.getIdUser());
 	}
 	
 	@Transactional(propagation = Propagation.MANDATORY)

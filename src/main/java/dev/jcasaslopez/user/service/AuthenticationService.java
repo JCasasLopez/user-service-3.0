@@ -20,6 +20,8 @@ import dev.jcasaslopez.user.dto.AuthTokens;
 import dev.jcasaslopez.user.entity.User;
 import dev.jcasaslopez.user.repository.UserRepository;
 import dev.jcasaslopez.user.security.CustomUserDetails;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 
 @Service
 public class AuthenticationService {
@@ -32,19 +34,22 @@ public class AuthenticationService {
 	private final int maxFailedAttempts;
 	private final Duration lockDuration;
 	private final JwtGenerator jwtGenerator;
+	private final EntityManager entityManager;
 	
 	public AuthenticationService(AuthenticationManager authenticationManager, 
 			UserRepository userRepository,
 			TokenService tokenService,  
 			@Value("${security.login.max-failed-attempts}") int maxFailedAttempts, 
 			@Value("${security.login.lock-duration}") Duration lockDuration, 
-			JwtGenerator jwtGenerator) {
+			JwtGenerator jwtGenerator,
+			EntityManager entityManager) {
 		this.authenticationManager = authenticationManager;
 		this.userRepository = userRepository;
 		this.tokenService = tokenService;
 		this.maxFailedAttempts = maxFailedAttempts;
 		this.lockDuration = lockDuration;
 		this.jwtGenerator = jwtGenerator;
+		this.entityManager = entityManager;
 	}
 
 	// noRollbackFor: the failed attempt must be persisted even though the exception is rethrown.
@@ -82,7 +87,9 @@ public class AuthenticationService {
 	// Unknown usernames also raise BadCredentialsException: nothing to count in that case.
 	private void registerFailedLogin(String username) {
 		userRepository.findByUsername(username).ifPresent(user -> {
+		    entityManager.refresh(user, LockModeType.PESSIMISTIC_WRITE);
 			boolean locked = user.registerFailedLogin(maxFailedAttempts, lockDuration, LocalDateTime.now());
+			
 			log.warn("Failed login for user {}", username);
 			if (locked) {
 				log.warn("Account {} locked until {}", username, user.getLockedUntil());

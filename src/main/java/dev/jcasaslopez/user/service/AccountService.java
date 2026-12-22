@@ -1,10 +1,14 @@
 package dev.jcasaslopez.user.service;
 
+import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.TimeUnit;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
@@ -91,6 +95,16 @@ public class AccountService {
 
 		log.info("Account confirmed for user {}", user.getUsername());
 	}
+	
+	@Scheduled(fixedRate = 24, timeUnit = TimeUnit.HOURS)
+	@Transactional
+	public void deleteExpiredPendingUsers() {
+		List<User> expiredPendingUsers = userRepository.findExpiredPendingUsers(AccountStatus.PENDING_CONFIRMATION,
+				TokenPurpose.ACCOUNT_CONFIRMATION, LocalDateTime.now());
+		userRepository.deleteAll(expiredPendingUsers);
+	}
+	
+	// Helpers
 
 	private void handleExistingEmail(User existingUser) {
 		// Pending account: resend the confirmation, ignoring the new registration data

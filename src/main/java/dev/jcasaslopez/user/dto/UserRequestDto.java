@@ -2,7 +2,6 @@ package dev.jcasaslopez.user.dto;
 
 import java.time.LocalDate;
 import java.util.Locale;
-import java.util.Locale;
 
 import dev.jcasaslopez.user.validation.ValidPassword;
 import io.swagger.v3.oas.annotations.media.Schema;

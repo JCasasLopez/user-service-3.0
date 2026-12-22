@@ -1,6 +1,8 @@
 package dev.jcasaslopez.user.dto;
 
 import java.time.LocalDate;
+import java.util.Locale;
+import java.util.Locale;
 
 import dev.jcasaslopez.user.validation.ValidPassword;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -40,4 +42,11 @@ public record UserRequestDto(
 	@Past(message = "Date of birth must be in the past")
 	LocalDate dateOfBirth
 
-) {}
+) {
+	
+	public UserRequestDto {
+		if (email != null) {
+			email = email.toLowerCase(Locale.ROOT);
+		}
+	}
+}

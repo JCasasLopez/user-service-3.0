@@ -55,16 +55,21 @@ public class AccountService {
 		// preventing attackers from detecting existing emails by response time
 		String encodedPassword = passwordEncoder.encode(user.password());
 
-		// Email already registered: same response as a new registration, the owner is notified by email
 		Optional<User> existingUser = userRepository.findByEmail(user.email());
+
+		// Same username and email: the owner of the account is registering again
+		boolean isOwnAccount = existingUser.isPresent()
+				&& existingUser.get().getUsername().equals(user.username());
+
+		// A username taken by another account gets the same response whether the email is registered or not
+		if (userRepository.existsByUsername(user.username()) && !isOwnAccount) {
+			throw new UsernameAlreadyTakenException("Username already taken: " + user.username());
+		}
+
+		// Already registered email: the flow depends on whether the account is active or pending
 		if (existingUser.isPresent()) {
 			handleExistingEmail(existingUser.get());
 			return;
-		}
-
-		// Username taken: safe to report, the email has already been checked
-		if (userRepository.existsByUsername(user.username())) {
-			throw new UsernameAlreadyTakenException("Username already taken: " + user.username());
 		}
 
 		registerNewUser(user, encodedPassword);

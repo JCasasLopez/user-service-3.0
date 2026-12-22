@@ -20,6 +20,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.client.RestTestClient;
@@ -108,6 +109,21 @@ public class RegisterIntegrationTest extends BaseIntegrationTest {
 	}
 	
 	@Test
+	void register_endpoint_returns_conflict_when_username_and_email_belong_to_different_accounts() {
+		// Arrange
+		// Account A owns the requested username, account B owns the requested email
+		persistUserWithRequestedUsername();
+		persistExistingActiveUser();
+
+		// Act
+		RestTestClient.ResponseSpec response = sendRegistrationRequest();
+
+		// Assert
+		// Anything other than 409 would reveal that the email is registered
+		response.expectStatus().isEqualTo(HttpStatus.CONFLICT);
+	}
+	
+	@Test
 	void register_endpoint_resends_confirmation_when_email_belongs_to_pending_account() {
 		// Arrange
 		// Kafka consumer created in setUp().
@@ -157,6 +173,20 @@ public class RegisterIntegrationTest extends BaseIntegrationTest {
 		User user = userMapper.toEntity(existingUser, passwordEncoder.encode(EXISTING_USER_PASSWORD));
 		
 		// Sets the account to ACTIVE status
+		user.confirm();
+		return userRepository.save(user);
+	}
+	
+	private User persistUserWithRequestedUsername() {
+		UserRequestDto existingUser = new UserRequestDto(
+				USER.username(),
+				EXISTING_USER_PASSWORD,
+				"Jane Doe",
+				"jane.doe@example.com",
+				LocalDate.of(1992, 1, 1)
+		);
+
+		User user = userMapper.toEntity(existingUser, passwordEncoder.encode(EXISTING_USER_PASSWORD));
 		user.confirm();
 		return userRepository.save(user);
 	}

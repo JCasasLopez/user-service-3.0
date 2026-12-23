@@ -75,6 +75,9 @@ public class PasswordService {
 		User user = tokenService.verify(token, TokenPurpose.PASSWORD_RESET);
 		
 		user.changePassword(passwordEncoder.encode(newPassword));
+		
+		// Revoke refresh tokens so sessions opened with the old password cannot be renewed.
+		tokenService.revokeActive(user, TokenPurpose.REFRESH);
 				
 		NotificationOutbox notification = new NotificationOutbox(
 				NotificationType.RESET_PASSWORD.getSubject(),

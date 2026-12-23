@@ -61,14 +61,17 @@ public class ConfirmResetPasswordIntegrationTest extends BaseIntegrationTest {
 		// Arrange
 		User user = persistUser();
 		String token = transactionTemplate.execute(status -> tokenService.issue(user, TokenPurpose.PASSWORD_RESET));
+		// A session opened before the reset
+		transactionTemplate.execute(status -> tokenService.issue(user, TokenPurpose.REFRESH));
 		PasswordResetConfirmRequestDto request = new PasswordResetConfirmRequestDto(token, NEW_PASSWORD);
 
 		// Act
 		RestTestClient.ResponseSpec response = sendConfirmationRequest(request);
-		
+
 		// Assert
 		response.expectStatus().isOk();
 		assertTokenMarkedAsUsed(user);
+		assertRefreshTokensRevoked(user);
 		assertConfirmationEmailSent(EMAIL);
 		assertPasswordIsChanged();
 	}
@@ -110,12 +113,17 @@ public class ConfirmResetPasswordIntegrationTest extends BaseIntegrationTest {
 	}
 	
 	private void assertTokenMarkedAsUsed(User user) {
-		List<Token> tokens = tokenRepository.findAllByUser(user);
-		assertEquals(1, tokens.size(), "Expected exactly one token for the user");
+		List<Token> tokens = tokenRepository.findAllByUser(user).stream()
+				.filter(t -> t.getPurpose() == TokenPurpose.PASSWORD_RESET)
+				.toList();
+		assertEquals(1, tokens.size(), "Expected exactly one password reset token");
+		assertNotNull(tokens.get(0).getUsedAt());
+	}
 
-		Token token = tokens.get(0);
-
-		assertNotNull(token.getUsedAt());
+	private void assertRefreshTokensRevoked(User user) {
+		assertTrue(tokenRepository
+				.findAllByUserAndPurposeAndUsedAtIsNull(user, TokenPurpose.REFRESH)
+				.isEmpty(), "Refresh tokens should have been revoked");
 	}
 
 	private void assertPasswordIsChanged() {

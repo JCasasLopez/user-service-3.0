@@ -33,6 +33,7 @@ public class AuthenticationService {
 	private final TokenService tokenService;
 	private final int maxFailedAttempts;
 	private final Duration lockDuration;
+	private final Duration resetFailedAttemptsAfter;
 	private final JwtGenerator jwtGenerator;
 	private final EntityManager entityManager;
 	
@@ -41,6 +42,7 @@ public class AuthenticationService {
 			TokenService tokenService,  
 			@Value("${security.login.max-failed-attempts}") int maxFailedAttempts, 
 			@Value("${security.login.lock-duration}") Duration lockDuration, 
+			@Value("${security.login.reset-failed-attempts-after}") Duration resetFailedAttemptsAfter,
 			JwtGenerator jwtGenerator,
 			EntityManager entityManager) {
 		this.authenticationManager = authenticationManager;
@@ -48,11 +50,12 @@ public class AuthenticationService {
 		this.tokenService = tokenService;
 		this.maxFailedAttempts = maxFailedAttempts;
 		this.lockDuration = lockDuration;
+		this.resetFailedAttemptsAfter = resetFailedAttemptsAfter;
 		this.jwtGenerator = jwtGenerator;
 		this.entityManager = entityManager;
 	}
 
-	// noRollbackFor: the failed attempt must be persisted even though the exception is rethrown.
+	// noRollbackFor: the failed attempt must be persisted even though the exception is re-thrown.
 	@Transactional(noRollbackFor = BadCredentialsException.class)
 	public AuthTokens login(String username, String password) {
 		Authentication authentication;
@@ -88,8 +91,8 @@ public class AuthenticationService {
 	private void registerFailedLogin(String username) {
 		userRepository.findByUsername(username).ifPresent(user -> {
 		    entityManager.refresh(user, LockModeType.PESSIMISTIC_WRITE);
-			boolean locked = user.registerFailedLogin(maxFailedAttempts, lockDuration, LocalDateTime.now());
-			
+			boolean locked = user.registerFailedLogin(maxFailedAttempts, lockDuration, resetFailedAttemptsAfter,
+					LocalDateTime.now());			
 			log.warn("Failed login for user {}", username);
 			if (locked) {
 				log.warn("Account {} locked until {}", username, user.getLockedUntil());

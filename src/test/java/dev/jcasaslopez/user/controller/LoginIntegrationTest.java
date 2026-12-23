@@ -33,6 +33,9 @@ public class LoginIntegrationTest extends BaseIntegrationTest {
 
 	@Value("${security.login.lock-duration}")
 	private Duration lockDuration;
+	
+	@Value("${security.login.reset-failed-attempts-after}") 
+	Duration resetFailedAttemptsAfter;
 
 	@Autowired
 	private PasswordEncoder passwordEncoder;
@@ -136,7 +139,7 @@ public class LoginIntegrationTest extends BaseIntegrationTest {
 
 	private void registerFailedLogins(User user, int count) {
 		for (int i = 0; i < count; i++) {
-			user.registerFailedLogin(maxFailedAttempts, lockDuration, LocalDateTime.now());
+			user.registerFailedLogin(maxFailedAttempts, lockDuration, resetFailedAttemptsAfter, LocalDateTime.now());
 		}
 	}
 

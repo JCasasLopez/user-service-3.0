@@ -50,6 +50,7 @@ public class User {
 	private int failedLoginAttempts;
 
 	private LocalDateTime lockedUntil;
+	private LocalDateTime lastFailedLoginAttemptAt;
 
 	public User(String username, String password, String fullName, String email, LocalDate dateOfBirth) {
 		this.username = username;
@@ -64,6 +65,7 @@ public class User {
 		this.accountStatus = AccountStatus.PENDING_CONFIRMATION;
 		this.failedLoginAttempts = 0;
 		this.lockedUntil = null;
+		this.lastFailedLoginAttemptAt = null;
 	}
 
 	protected User() {
@@ -108,26 +110,41 @@ public class User {
 	public LocalDateTime getLockedUntil() {
 		return lockedUntil;
 	}
-
+	
 	public void setRole(RoleName role) {
 		this.role = role;
 	}
 	
 	// Returns true only when this failed attempt causes the account to be locked.
-	public boolean registerFailedLogin(int maxAttempts, Duration lockDuration, LocalDateTime now) {
+	public boolean registerFailedLogin(int maxAttempts, Duration lockDuration, Duration resetFailedAttemptsAfter, 
+			LocalDateTime now) {
 		if (isLocked(now)) {
 			return false;
 		}
-		// A previous lock has already expired: start counting from scratch.
-		if (lockedUntil != null) {
+		
+		// A previous lock has already expired or the time set in application.properties (24h by default)
+		// has elapsed: start counting from scratch.
+		if (lockedUntil != null || shouldResetFailedAttempts(resetFailedAttemptsAfter, now)) {
 			resetFailedLoginAttempts();
 		}
+		
+		this.lastFailedLoginAttemptAt = now;
 		failedLoginAttempts++;
+		
 		if (failedLoginAttempts >= maxAttempts) {
 			lockedUntil = now.plus(lockDuration);
 			return true;
 		}
 		return false;
+	}
+	
+	private boolean shouldResetFailedAttempts(Duration resetFailedAttemptsAfter, LocalDateTime now) {
+		// It will only be null before the first failed attempt takes place.
+		if(lastFailedLoginAttemptAt == null) {
+			return false;
+		}
+		LocalDateTime failedAttemptsExpireAt = lastFailedLoginAttemptAt.plus(resetFailedAttemptsAfter);
+		return now.isAfter(failedAttemptsExpireAt);
 	}
 
 	public boolean isLocked(LocalDateTime now) {

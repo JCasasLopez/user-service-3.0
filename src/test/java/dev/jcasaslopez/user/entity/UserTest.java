@@ -3,6 +3,7 @@ package dev.jcasaslopez.user.entity;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -17,6 +18,7 @@ import dev.jcasaslopez.user.enums.AccountStatus;
 class UserTest {
 
 	private static final int MAX_ATTEMPTS = 3;
+	private static final Duration RESET_FAILED_ATTEMPTS_AFTER = Duration.ofMinutes(10);
 	private static final Duration LOCK_DURATION = Duration.ofMinutes(15);
 	private static final LocalDateTime NOW = LocalDateTime.of(2026, 1, 1, 12, 0);
 
@@ -26,7 +28,7 @@ class UserTest {
 
 	private void lockUser(User user) {
 		for (int i = 0; i < MAX_ATTEMPTS; i++) {
-			user.registerFailedLogin(MAX_ATTEMPTS, LOCK_DURATION, NOW);
+			user.registerFailedLogin(MAX_ATTEMPTS, LOCK_DURATION, RESET_FAILED_ATTEMPTS_AFTER, NOW);
 		}
 	}
 
@@ -36,7 +38,7 @@ class UserTest {
 		User user = createUser();
 
 		// Act
-		boolean justLocked = user.registerFailedLogin(MAX_ATTEMPTS, LOCK_DURATION, NOW);
+		boolean justLocked = user.registerFailedLogin(MAX_ATTEMPTS, LOCK_DURATION, RESET_FAILED_ATTEMPTS_AFTER, NOW);
 
 		// Assert
 		assertAll(
@@ -50,11 +52,11 @@ class UserTest {
 	void failed_login_reaching_max_attempts_locks_account() {
 		// Arrange
 		User user = createUser();
-		user.registerFailedLogin(MAX_ATTEMPTS, LOCK_DURATION, NOW);
-		user.registerFailedLogin(MAX_ATTEMPTS, LOCK_DURATION, NOW);
+		user.registerFailedLogin(MAX_ATTEMPTS, LOCK_DURATION, RESET_FAILED_ATTEMPTS_AFTER, NOW);
+		user.registerFailedLogin(MAX_ATTEMPTS, LOCK_DURATION, RESET_FAILED_ATTEMPTS_AFTER, NOW);
 
 		// Act
-		boolean justLocked = user.registerFailedLogin(MAX_ATTEMPTS, LOCK_DURATION, NOW);
+		boolean justLocked = user.registerFailedLogin(MAX_ATTEMPTS, LOCK_DURATION, RESET_FAILED_ATTEMPTS_AFTER, NOW);
 
 		// Assert
 		assertAll(
@@ -71,7 +73,7 @@ class UserTest {
 		lockUser(user);
 
 		// Act
-		boolean justLocked = user.registerFailedLogin(MAX_ATTEMPTS, LOCK_DURATION, NOW.plusMinutes(5));
+		boolean justLocked = user.registerFailedLogin(MAX_ATTEMPTS, LOCK_DURATION, RESET_FAILED_ATTEMPTS_AFTER, NOW.plusMinutes(5));
 
 		// Assert
 		assertAll(
@@ -88,7 +90,7 @@ class UserTest {
 		LocalDateTime afterLock = NOW.plus(LOCK_DURATION).plusMinutes(1);
 
 		// Act
-		boolean justLocked = user.registerFailedLogin(MAX_ATTEMPTS, LOCK_DURATION, afterLock);
+		boolean justLocked = user.registerFailedLogin(MAX_ATTEMPTS, LOCK_DURATION, RESET_FAILED_ATTEMPTS_AFTER, afterLock);
 
 		// Assert
 		assertAll(
@@ -96,6 +98,41 @@ class UserTest {
 				() -> assertEquals(1, user.getFailedLoginAttempts()),
 				() -> assertFalse(user.isLocked(afterLock))
 				);
+	}
+	
+	@Test
+	void failed_login_after_reset_window_restarts_counter() {
+		// Arrange
+		User user = createUser();
+		user.registerFailedLogin(MAX_ATTEMPTS, LOCK_DURATION, RESET_FAILED_ATTEMPTS_AFTER, NOW);
+		user.registerFailedLogin(MAX_ATTEMPTS, LOCK_DURATION, RESET_FAILED_ATTEMPTS_AFTER, NOW);
+		LocalDateTime afterWindow = NOW.plus(RESET_FAILED_ATTEMPTS_AFTER).plusMinutes(1);
+
+		// Act
+		boolean justLocked = user.registerFailedLogin(MAX_ATTEMPTS, LOCK_DURATION, RESET_FAILED_ATTEMPTS_AFTER, afterWindow);
+
+		// Assert
+		assertAll(
+				() -> assertFalse(justLocked),
+				() -> assertEquals(1, user.getFailedLoginAttempts()),
+				() -> assertNull(user.getLockedUntil()));
+	}
+
+	@Test
+	void failed_login_within_reset_window_keeps_counting() {
+		// Arrange
+		User user = createUser();
+		user.registerFailedLogin(MAX_ATTEMPTS, LOCK_DURATION, RESET_FAILED_ATTEMPTS_AFTER, NOW);
+		user.registerFailedLogin(MAX_ATTEMPTS, LOCK_DURATION, RESET_FAILED_ATTEMPTS_AFTER, NOW);
+		LocalDateTime withinWindow = NOW.plus(RESET_FAILED_ATTEMPTS_AFTER).minusMinutes(1);
+
+		// Act
+		boolean justLocked = user.registerFailedLogin(MAX_ATTEMPTS, LOCK_DURATION, RESET_FAILED_ATTEMPTS_AFTER, withinWindow);
+
+		// Assert
+		assertAll(
+				() -> assertTrue(justLocked),
+				() -> assertEquals(MAX_ATTEMPTS, user.getFailedLoginAttempts()));
 	}
 
 	@Test

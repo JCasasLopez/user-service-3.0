@@ -18,6 +18,7 @@ import dev.jcasaslopez.classroom.shared.enums.TokenPurpose;
 import dev.jcasaslopez.classroom.shared.security.JwtGenerator;
 import dev.jcasaslopez.user.dto.AuthTokens;
 import dev.jcasaslopez.user.entity.User;
+import dev.jcasaslopez.user.exception.InvalidTokenException;
 import dev.jcasaslopez.user.repository.UserRepository;
 import dev.jcasaslopez.user.security.CustomUserDetails;
 import jakarta.persistence.EntityManager;
@@ -83,8 +84,11 @@ public class AuthenticationService {
 	
 	@Transactional
 	public void logout(String refreshToken) {
-		User user = tokenService.verify(refreshToken, TokenPurpose.REFRESH);
-		tokenService.revokeActive(user, TokenPurpose.REFRESH);
+		try {
+			tokenService.verify(refreshToken, TokenPurpose.REFRESH);
+		} catch (InvalidTokenException e) {
+			// Logout is idempotent: an invalid token means there is nothing to revoke
+		}
 	}
 
 	// Unknown usernames also raise BadCredentialsException: nothing to count in that case.

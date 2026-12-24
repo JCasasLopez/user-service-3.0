@@ -36,7 +36,18 @@ public class LogoutIntegrationTest extends BaseIntegrationTest {
 		// Assert
 		response.expectStatus().isOk();
 		assertNotNull(tokenRepository.findAllByUser(user).get(0).getUsedAt());
+	}
+	
+	@Test
+	void logout_succeeds_even_with_invalid_token() {
+		// Arrange
+		String refreshToken = "Invalid refresh token";
 
+		// Act
+		RestTestClient.ResponseSpec response = sendLogoutRequest(refreshToken);
+
+		// Assert
+		response.expectStatus().isOk();
 	}
 
 	// Helpers

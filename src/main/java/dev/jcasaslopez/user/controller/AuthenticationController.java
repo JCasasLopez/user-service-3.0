@@ -35,7 +35,7 @@ public class AuthenticationController {
 	}
 	
 	// 200 Logout successful
-	// 400 InvalidTokenException, HttpMessageNotReadableException, MethodArgumentNotValidException
+	// 400 HttpMessageNotReadableException, MethodArgumentNotValidException
 	@PostMapping(value = Endpoints.LOGOUT_PATH, consumes = MediaType.APPLICATION_JSON_VALUE)
 	public ResponseEntity<StandardResponse<Void>> logout(@Valid @RequestBody RefreshTokenRequestDto refreshTokenRequest) {
 		authenticationService.logout(refreshTokenRequest.refreshToken());

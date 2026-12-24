@@ -49,7 +49,7 @@ public class TokenService {
 		log.info("Revoked {} tokens for user {}", purpose, user.getIdUser());
 	}
 	
-	@Transactional(propagation = Propagation.MANDATORY)
+	@Transactional(propagation = Propagation.MANDATORY, noRollbackFor = InvalidTokenException.class)
 	public User verify(String rawToken, TokenPurpose purpose) {
 		LocalDateTime now = LocalDateTime.now();
 		Token token = tokenRepository.findByTokenHash(hash(rawToken))

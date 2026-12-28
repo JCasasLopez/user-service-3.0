@@ -38,7 +38,9 @@ public class SecurityConfig {
 						Endpoints.PASSWORD_RESET_PATH,
 						Endpoints.PASSWORD_RESET_CONFIRM_PATH,
 						Endpoints.LOGIN_PATH,
-						Endpoints.LOGOUT_PATH).permitAll()
+						Endpoints.LOGOUT_PATH,
+						Endpoints.REFRESH_TOKEN_PATH
+						).permitAll()
 				.anyRequest().authenticated()
 			);
 		return http.build();

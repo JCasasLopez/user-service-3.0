@@ -42,4 +42,14 @@ public class AuthenticationController {
 		StandardResponse<Void> response = new StandardResponse<>("Logout successful", null, HttpStatus.OK);
 		return ResponseEntity.status(HttpStatus.OK).body(response);
 	}
+	
+	// 200 Refresh successful
+	// 400 HttpMessageNotReadableException, MethodArgumentNotValidException, InvalidTokenException
+	// 401 LockedException, DisabledException
+	@PostMapping(value = Endpoints.REFRESH_TOKEN_PATH, consumes = MediaType.APPLICATION_JSON_VALUE)
+	public ResponseEntity<StandardResponse<AuthTokens>> refresh(@Valid @RequestBody RefreshTokenRequestDto refreshTokenRequest) {
+		AuthTokens authTokens = authenticationService.refreshToken(refreshTokenRequest.refreshToken());
+		StandardResponse<AuthTokens> response = new StandardResponse<>("Refresh successful", authTokens, HttpStatus.OK);
+		return ResponseEntity.status(HttpStatus.OK).body(response);
+	}
 }

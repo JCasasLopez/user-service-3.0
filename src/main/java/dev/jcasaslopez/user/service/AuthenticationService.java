@@ -9,6 +9,8 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.authentication.DisabledException;
+import org.springframework.security.authentication.LockedException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
@@ -18,6 +20,7 @@ import dev.jcasaslopez.classroom.shared.enums.TokenPurpose;
 import dev.jcasaslopez.classroom.shared.security.JwtGenerator;
 import dev.jcasaslopez.user.dto.AuthTokens;
 import dev.jcasaslopez.user.entity.User;
+import dev.jcasaslopez.user.enums.AccountStatus;
 import dev.jcasaslopez.user.exception.InvalidTokenException;
 import dev.jcasaslopez.user.repository.UserRepository;
 import dev.jcasaslopez.user.security.CustomUserDetails;
@@ -73,13 +76,7 @@ public class AuthenticationService {
 
 		log.info("User {} logged in", username);
 		
-		String accessToken = jwtGenerator.generate(
-		        user.getIdUser(),
-		        user.getEmail(),
-		        List.of(user.getRole().name()),
-		        TokenPurpose.ACCESS.timeToLive());
-
-		return new AuthTokens(accessToken, tokenService.issue(user, TokenPurpose.REFRESH));
+		return issueAuthTokens(user);
 	}
 	
 	@Transactional
@@ -89,6 +86,25 @@ public class AuthenticationService {
 		} catch (InvalidTokenException e) {
 			// Logout is idempotent: an invalid token means there is nothing to revoke
 		}
+	}
+	
+	// No rollback for LockedException and DisabledException, so the token is still marked as used
+	// in TokenService even if the account check fails.	
+	@Transactional(noRollbackFor = {LockedException.class, DisabledException.class})
+	public AuthTokens refreshToken(String refreshToken) {
+		User user = tokenService.verify(refreshToken, TokenPurpose.REFRESH);
+		
+		// This public end-point bypasses Spring Security account checks, so only active, 
+		// unlocked accounts get new tokens.
+		if(user.isLocked(LocalDateTime.now())) {
+			throw new LockedException("User's account is locked");
+		}
+		
+		if(user.getAccountStatus() != AccountStatus.ACTIVE) {
+			throw new DisabledException("User's account is not active");	
+		}
+		
+		return issueAuthTokens(user);
 	}
 
 	// Unknown usernames also raise BadCredentialsException: nothing to count in that case.
@@ -102,5 +118,15 @@ public class AuthenticationService {
 				log.warn("Account {} locked until {}", username, user.getLockedUntil());
 			}
 		});
+	}
+	
+	private AuthTokens issueAuthTokens(User user) {
+		String accessToken = jwtGenerator.generate(
+				user.getIdUser(),
+				user.getEmail(),
+				List.of(user.getRole().name()),
+				TokenPurpose.ACCESS.timeToLive());
+
+		return new AuthTokens(accessToken, tokenService.issue(user, TokenPurpose.REFRESH));
 	}
 }

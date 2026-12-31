@@ -2,7 +2,6 @@ package dev.jcasaslopez.user.service;
 
 import java.time.Duration;
 import java.time.LocalDateTime;
-import java.util.List;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -124,7 +123,7 @@ public class AuthenticationService {
 		String accessToken = jwtGenerator.generate(
 				user.getIdUser(),
 				user.getEmail(),
-				List.of(user.getRole().name()),
+				user.getRole().name(),
 				TokenPurpose.ACCESS.timeToLive());
 
 		return new AuthTokens(accessToken, tokenService.issue(user, TokenPurpose.REFRESH));

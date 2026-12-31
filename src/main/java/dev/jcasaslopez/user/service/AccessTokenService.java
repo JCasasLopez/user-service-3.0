@@ -22,7 +22,6 @@ public class AccessTokenService {
 
 		switch (user.getRole()) {
 			case ROLE_ADMIN -> jwt.withRoleAdmin();
-			case ROLE_SUPERADMIN -> jwt.withRoleAdmin().withRoleSuperAdmin();
 			default -> { }
 		}
 

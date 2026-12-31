@@ -2,7 +2,6 @@ package dev.jcasaslopez.user.security;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -28,11 +27,10 @@ public class SecurityConfig {
 			.sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
 			.authorizeHttpRequests(authorize -> authorize
 				.requestMatchers(
-						"/swagger-ui.html",
-						"/swagger-ui/**",
-						"/v3/api-docs/**"
+						Endpoints.SWAGGER_UI_PATH,
+						Endpoints.API_DOCS_PATH,
+						"/public/**"
 				).permitAll()
-				.requestMatchers("/public/**").permitAll()
 				.anyRequest().authenticated()
 			);
 		return http.build();
